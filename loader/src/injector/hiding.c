@@ -110,7 +110,6 @@ static bool collect_one_map(const struct map_entry *map, void *userdata) {
   if (state->count == state->capacity) {
     size_t capacity = state->capacity == 0 ? 8 : state->capacity * 2;
 
-    struct hide_target *grown = realloc(state->targets, capacity * sizeof(struct hide_target));
     if (capacity < state->capacity ||
         capacity > SIZE_MAX / sizeof(struct hide_target)) {
       LOGE("hide target list size overflow");
