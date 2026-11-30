@@ -86,6 +86,7 @@ struct hide_state {
   struct hide_target *targets;
   size_t count;
   size_t capacity;
+  bool failed;
 };
 
 /* INFO: The one place the collected paths are given back. The walk ends two
@@ -110,9 +111,17 @@ static bool collect_one_map(const struct map_entry *map, void *userdata) {
     size_t capacity = state->capacity == 0 ? 8 : state->capacity * 2;
 
     struct hide_target *grown = realloc(state->targets, capacity * sizeof(struct hide_target));
+    if (capacity < state->capacity ||
+        capacity > SIZE_MAX / sizeof(struct hide_target)) {
+      LOGE("hide target list size overflow");
+      state->failed = true;
+      return false;
+    }
+
+    struct hide_target *grown = realloc(state->targets, capacity * sizeof(struct hide_target));
     if (grown == NULL) {
       PLOGE("allocate the hide list");
-
+      state->failed = true;
       return false;
     }
 
@@ -130,7 +139,7 @@ static bool collect_one_map(const struct map_entry *map, void *userdata) {
 
   if (target->path == NULL) {
     PLOGE("allocate the path of [%s]", map->path);
-
+    state->failed = true;
     return false;
   }
 
@@ -360,13 +369,14 @@ bool hide_module_maps(void) {
   /* INFO: The safe variant, as everywhere else in the loader: reading this
             process's own maps directly would leave a fresh access time on the
             file for the application to find. */
-  if (!scan_maps_safe("self", collect_one_map, &state)) {
-    LOGE("Failed to read the maps of this process");
+  bool scan_ok = scan_maps_safe("self", collect_one_map, &state);
+  if (!scan_ok || state.failed) {
+    LOGE("Failed to collect a complete maps snapshot");
 
-    /* INFO: The visitor can have collected entries, and their paths, before the
-              stream failed. */
+    /* scan_maps_safe() treats a visitor's false return as an intentional stop.
+       The visitor therefore records allocation failure separately; otherwise
+       an OOM would be mistaken for a complete snapshot and hide only a prefix. */
     free_hide_state(&state);
-
     return false;
   }
 
@@ -379,6 +389,7 @@ bool hide_module_maps(void) {
   size_t bytes = 0;
 #endif
 
+  bool all_hidden = true;
   for (size_t i = 0; i < state.count; i++) {
     struct hide_target *target = &state.targets[i];
 
@@ -387,6 +398,8 @@ bool hide_module_maps(void) {
 #ifndef NDEBUG
       bytes += target->size;
 #endif
+    } else {
+      all_hidden = false;
     }
   }
 
@@ -421,7 +434,12 @@ bool hide_module_maps(void) {
             to know is that this process has had its pass - and a process with
             nothing to hide is exactly the one that must not pay for reading the
             whole table a second time to learn the same thing. */
-  module_maps_were_hidden = true;
+  module_maps_were_hidden = all_hidden;
+
+  if (!all_hidden) {
+    LOGW("Some module mappings could not be replaced; a later pass may retry the remaining paths");
+    return false;
+  }
 
   return true;
 }
