@@ -247,7 +247,6 @@ static bool update_mnt_ns(enum mount_namespace_state mns_state, bool dry_run) {
 
   if (setns(updated_ns, CLONE_NEWNS) == -1) {
     PLOGE("Failed to set mount namespace [%s]", ns_path);
-
     close(updated_ns);
 
     return false;
@@ -412,7 +411,7 @@ DCL_HOOK_FUNC(char *, strdup, const char *str) {
             the answer cannot change, so the search is skipped - and the retry
             this exists for still happens, because the flag is set only by a
             setup that got all the way through. */
-  if (!can_hook_jni && strcmp(str, "com.android.internal.os.ZygoteInit") == 0) {
+  if (str != NULL && !can_hook_jni && strcmp(str, "com.android.internal.os.ZygoteInit") == 0) {
     LOGV("strdup %s", str);
 
     initialize_jni_hook();
@@ -497,8 +496,7 @@ void hook_jni_methods(JNIEnv *env, const char *clz, JNINativeMethod *methods, in
     }
 
     void *art_method = amethod_from_reflected_method(env, method);
-    if (hooks_count < (sizeof(hooks) / sizeof(hooks[0]))) {
-      hooks[hooks_count++] = *nm;
+    if (hooks_count < (sizeof(hooks) / sizeof(hooks[0]))) {      hooks[hooks_count++] = *nm;
     } else if (!overflow_logged) {
       /* INFO: The registration table is fixed at 32 entries; a module that
                 hooks more than that loses the rest silently, while the loop
@@ -747,8 +745,7 @@ static void free_plt_hook_list(void) {
    stay invisible. Nothing changes between two registrations of one batch.
 
    The commit is not served from here: it walks a table of its own, so a library
-   mapped between the last register and the commit is visible. */
-static struct maps_info *plt_hook_maps_cache = NULL;
+   mapped between the last register and the commit is visible. */static struct maps_info *plt_hook_maps_cache = NULL;
 
 static struct maps_info *plt_hook_take_maps(bool refresh) {
   if (refresh || plt_hook_maps_cache == NULL) {
@@ -998,7 +995,6 @@ static uint32_t api_get_flags(void) {
 
 bool rezygisk_module_register(struct rezygisk_api *api, struct rezygisk_abi const *target_module) {
   if (!g_ctx || !api || !target_module || target_module->api_version > REZYGISK_API_VERSION) return false;
-
   LOGD("Registering module with API version %ld", target_module->api_version);
 
   size_t index = decode_module_id(api->impl);
@@ -1247,8 +1243,7 @@ static bool load_modules_only(void) {
     return false;
   }
 
-  /* INFO: The length is only allowed to grow past zero once the array exists:
-            hook_unloader carries on when this load fails, and a non-zero
+  /* INFO: The length is only allowed to grow past zero once the array exists:            hook_unloader carries on when this load fails, and a non-zero
             length with a NULL array would crash the first fork in the module
             loop. */
   zygisk_module_length = ms.modules_count;
@@ -1497,8 +1492,7 @@ static void rz_app_specialize_post(struct zygisk_context *ctx) {
             can ask for the same revert on a process the denylist does not
             name, and leaving that process's libraries and mount line behind
             would be half a hide - a clearer signal than either state alone. */
-  if (FLAG_GET(ctx, DO_REVERT_UNMOUNT)) {
-    refresh_mount_line();
+  if (FLAG_GET(ctx, DO_REVERT_UNMOUNT)) {    refresh_mount_line();
 
     /* INFO: Nothing was loaded into this process, so the scan could only come
               back empty and it is the whole cost of asking. */
@@ -1747,7 +1741,6 @@ static bool hook_unregister(const char *lib_name, const char *symbol, bool is_pr
 
 #define PLT_HOOK_UNREGISTER_SYM(LIB, SYM, NAME, IS_PREFIX)   \
   hook_unregister(LIB, SYM, IS_PREFIX, (void **)&old_##NAME)
-
 #define PLT_HOOK_UNREGISTER(LIB, SYM, IS_PREFIX)     \
   PLT_HOOK_UNREGISTER_SYM(LIB, #SYM, SYM, IS_PREFIX)
 
